@@ -1,0 +1,12 @@
+.DS_Store
+.env*
+*.local.*
+node_modules/
+private/
+material/
+backups/
+*.pdf
+*.csv
+*.zip
+*.log
+.vercel/

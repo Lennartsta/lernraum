@@ -1,0 +1,17 @@
+{
+  "name": "lernraum",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "node scripts/start.mjs",
+    "demo": "node scripts/start.mjs --demo",
+    "check": "node scripts/check.mjs && node --test tests/*.test.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "audit:content": "node scripts/check.mjs --audit",
+    "offline": "node scripts/offline.mjs"
+  }
+}
