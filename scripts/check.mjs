@@ -29,8 +29,13 @@ for(const group of [tasks.map(t=>t.prompt),FLASHCARDS.map(c=>c.front)]) {
 }
 console.log(courses.length+" Fächer · "+lessons.length+" Lektionen · "+tasks.length+" Übungen · "+FLASHCARDS.length+" Karten · "+exams.length+" Prüfungsaufgaben");
 warnings.forEach(w=>console.warn("Hinweis – "+w));
-for(const name of await readdir(".",{recursive:true})) {
-  if(!/^(?:docs\/|prompts\/|audit\/|[A-Z])[^:]*\.md$/.test(name)) continue;
+const documents = await readdir(".");
+for(const dir of ["docs","prompts","audit","server"]) {
+  const files=await readdir(dir,{recursive:true});
+  for(const file of files) documents.push(dir+"/"+file.replaceAll("\\","/"));
+}
+for(const name of documents) {
+  if(!/^(?:server\/|docs\/|prompts\/|audit\/|[A-Z])[^:]*\.md$/.test(name)) continue;
   const md=await readFile(name,"utf8");
   for(const [,ref] of md.matchAll(/\]\(([^) #]+)(?:#[^)]*)?\)/g))
     if (!ref.includes(":")) await readFile(new URL(ref,new URL("../"+name,import.meta.url)));

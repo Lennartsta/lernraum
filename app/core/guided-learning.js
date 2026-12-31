@@ -999,8 +999,8 @@ export function buildDay(state, courseFilter, unit, now, followup, dailyPlan = n
   // auch wenn noch kein Lernstand vorliegt. Sie füllen das Zeitbudget, statt nach einer Probe zu enden.
   let fresh = null;
   if (phase === "pruefen") {
-    const candidates = LEARNING_PATHS.filter(p => focus.includes(p.courseId) && !steps.some(s => s.path === p.id))
-      .sort((a,b) => Number(!prerequisitesMet(state,a)) - Number(!prerequisitesMet(state,b)) ||
+    const candidates = LEARNING_PATHS.filter(p => focus.includes(p.courseId) && prerequisitesMet(state,p) && !steps.some(s => s.path === p.id))
+      .sort((a,b) =>
         lessonStage(state,a) - lessonStage(state,b) || skillExamWeight(b.skillId) - skillExamWeight(a.skillId));
     let probes = plan.reviews[slot];
     const reserveCardMinute = Math.max(reserve, plannedCards?.length ? 1 : 0, budget - taskBudget);

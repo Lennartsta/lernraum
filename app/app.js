@@ -93,7 +93,7 @@ function advance() {
 }
 function lesson(l) {
   handlers.read=()=>{
-    state.basicsDone[l.id]={...state.basicsDone[l.id],pathFinishedAt:Date.now()};
+    state.basicsDone[l.id]={...state.basicsDone[l.id],completedAt:Date.now(),pathFinishedAt:Date.now()};
     save();advance();
   };
   return `<section><h2>${esc(l.title)}</h2>${renderBlocks(l.body)}
@@ -126,15 +126,28 @@ function exercise(t) {
   const draftId=(context ? "guided:" + context.run.startedAt + ":" + context.index + ":" : "solo:") + t.id;
   const draft=state.drafts[draftId] ??= {};
   const hints=t.hints ?? [];
-  const write=()=>{draft.values=answers(t);draft.confidence=$("#confidence").value;save();};
+  const write=()=>{
+    draft.values=answers(t);
+    draft.confidence=$("#confidence").value;
+    if (draft.checked && JSON.stringify(draft.lastValues)!==JSON.stringify(draft.values)) {
+      draft.dirty=true;
+      const result=$("#result");
+      if(result) result.hidden=true;
+    }
+    save();
+  };
   if (!draft.open) handlers.input=write;
   handlers.hint=()=>{write();draft.hints=(draft.hints||0)+1;save();draw();};
-  handlers.solve=()=>{draft.open=true;markSolutionSeen(state,t.id);save();draw();};
+  handlers.solve=()=>{draft.open=true;draft.dirty=false;markSolutionSeen(state,t.id);save();draw();};
   handlers.retry=()=>{delete state.drafts[draftId];save();draw();};
   handlers.next=()=>{delete state.drafts[draftId];save();advance();};
   handlers.check=()=>{
     if (draft.open) return;
     write();
+    if (draft.checked && JSON.stringify(draft.lastValues)===JSON.stringify(draft.values)) {
+      $("#notice").textContent="Ändere erst eine Antwort oder öffne die Lösung.";
+      return;
+    }
     const result=t.fields.map((f,i)=>grade(f,draft.values[i]));
     const index=result.findIndex(r=>["invalid","empty"].includes(r));
     if(index>=0) {
@@ -155,6 +168,8 @@ function exercise(t) {
         hintLevel,seenSolution:hasSeenSolution(state,t.id),fadingLevel:quickEvidenceLevel(t)});
     } finally { setGuidedAttemptTarget(null); }
     draft.checked=true;
+    draft.lastValues=structuredClone(draft.values);
+    draft.dirty=false;
     draft.open=manual || correct;
     if (draft.open) markSolutionSeen(state,t.id);
     save();draw();
@@ -171,7 +186,7 @@ function exercise(t) {
     <label>Sicherheit <select id="confidence"><option value="">Keine Angabe</option>${[["guessed","Geraten"],["unsure","Unsicher"],["sure","Sicher"]].map(([v,l])=>`<option value="${v}" ${draft.confidence===v?"selected":""}>${l}</option>`).join("")}</select></label></fieldset>
     ${hints.slice(0,draft.hints ?? 0).map(h=>`<p>Hinweis · ${esc(h)}</p>`).join("")}
     <p id="notice" role="alert"></p>
-    ${draft.checked?`<article tabindex="-1" id="result">${feedback(t,values,draft.open)}
+    ${draft.checked && !draft.dirty?`<article tabindex="-1" id="result">${feedback(t,values,draft.open)}
     ${ai?`<details><summary>KI-Prüfauftrag zum Kopieren</summary><p>Prüfe vor dem Teilen deine Angaben.</p><textarea readonly rows="8">${esc(ai)}</textarea></details>`:""}</article>`:""}
     <div class="actions">${!draft.open?`<button class="primary">Prüfen</button>${(draft.hints??0)<hints.length?btn("hint","Hinweis"):""}${draft.checked?btn("solve","Lösung zeigen"):""}`:""}
     ${draft.checked?btn("next",context?"Weiter":"Zu den Fächern",draft.open?"primary":""):""}
@@ -182,11 +197,14 @@ function cards(ids) {
   const deck=l?FLASHCARDS.filter(c=>c.lessonId===l.id):FLASHCARDS;
   const queue=ids ? ids.map(i=>cardById.get(i)).filter(Boolean) : getFlashcardQueue(state,deck,{mode:"lernen",courseId:l?.courseId});
   const progressKey=context?"cards:"+context.key+":"+context.run.startedAt+":"+context.index:null;
-  const index=progressKey?Number(state.drafts[progressKey]?.index || 0):0;
+  const checkpoint=state.flashcardSprint;
+  const index=progressKey && checkpoint?.key===progressKey && checkpoint.queueIds.join(",")===ids.join(",")
+    ? checkpoint.index : 0;
   const card=queue[index];
   function complete() {
     const raw=context.run.steps[context.index];
     raw.correct=!state.drafts[progressKey]?.miss;
+    state.flashcardSprint=null;
     delete state.drafts[progressKey];
     advance();
   }
@@ -204,6 +222,12 @@ function cards(ids) {
       if (progressKey) {
         state.drafts[progressKey]={index:index+1,miss:rating<3 || !!state.drafts[progressKey]?.miss};
         if(index+1===queue.length) return complete();
+        // Keep the original order while the planner reconciles ratings from other views.
+        state.flashcardSprint={
+          key:progressKey,mode:"tagesplan",blockId:"kartenblock:"+ids.join(","),
+          queueIds:ids,index:index+1,updatedAt:Date.now(),
+          origin:{key:context.key,startedAt:context.run.startedAt,index:context.index}
+        };
       }
       save();draw();
     };
@@ -234,6 +258,11 @@ function progress() {
     const payload=await file.text();
     const result=importBackup(payload);
     if(!result.ok || JSON.parse(payload).room!==room.id) return alert(result.error || "Diese Sicherung gehört zu einem anderen Lernraum.");
+    const e=result.state.exam;
+    if((e && (!Array.isArray(e.items) || !e.items.length || !e.items.every(k=>exams.some(t=>t.id===k)) ||
+      !e.answers || typeof e.answers!=="object" || !Number.isSafeInteger(e.deadline))) ||
+      result.state.runs.some(r=>!Array.isArray(r.results) || r.results.some(item=>!Array.isArray(item?.rows))))
+      return alert("Die Prüfungsdaten passen nicht zu diesem Lernraum.");
     if(confirm("Aktuellen Lernstand sichern und durch die gewählte Datei ersetzen?")) {
       download();state=result.state;save();draw();
     }
@@ -249,7 +278,7 @@ function progress() {
   return `<h1>Lernstand</h1>${courses.map(c=>`<section><h2>${esc(c.title)}</h2>
     ${lessons.filter(l=>l.courseId===c.id).map(l=>{
       const skill=getSkillMastery(state,l.id);
-      return `<div class="row">${esc(l.title)}<span>${esc(skill.label)} · ${skill.reps} Versuche</span></div>`;
+      return `<div class="row">${esc(l.title)}<span>${esc(skill.label)} · ${skill.reps} ${skill.reps===1?"Versuch":"Versuche"}</span></div>`;
     }).join("")}
     <label>Prüfungstermin <input type="date" id="date-${c.id}" value="${esc(state.examDates[c.id]?.date)}"></label></section>`).join("")}
     ${btn("dates","Termine übernehmen","primary")}

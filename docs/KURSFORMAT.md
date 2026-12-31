@@ -31,4 +31,4 @@ Mehrere Felder ergeben eine mehrteilige Aufgabe. Freitext und maschinell bewerte
 
 ## Prüfen
 
-`npm run audit:content` erzeugt die Inventur und Hinweise zu Lücken, doppelten Fragen und verräterisch langen richtigen Antworten. Vergleiche zusätzlich Varianten zwischen Lektionen und prüfe jeden Lösungsweg. Der Validator erkennt identische Prüfungsfragen und gemeinsame Familien innerhalb einer Lektion. Sinngleiche Aufgaben über Lektionsgrenzen erfordern einen menschlichen Abgleich.
+`npm run audit:content` erzeugt die Inventur und Hinweise zu Lücken, doppelten Fragen und verräterisch langen richtigen Antworten. Vergleiche zusätzlich Varianten zwischen Lektionen und prüfe jeden Lösungsweg. Der Validator erkennt identische Prüfungsfragen und gemeinsame Familien im ganzen Kurs. Sinngleiche Aufgaben erfordern einen menschlichen Abgleich.

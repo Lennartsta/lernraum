@@ -112,3 +112,63 @@ test("Nur statische App-Dateien werden ausgeliefert",async()=>{
     assert.equal(response.status,["/server/schema.sql","/../package.json","/.env"].includes(url)?404:200,url);
   }
 });
+
+test("App-Steuerung mit simulierten Eingaben von Heute bis zur Prüfungsabgabe",async()=>{
+  const events={}, elements={}, storage=new Map(), values={};
+  const el=selector=>elements[selector]??={focus(){},value:"",addEventListener(name,fn){events[name]=fn;}};
+  const main=el("main");main.querySelector=el;
+  const win={addEventListener(name,fn){events[name]=fn;},scrollTo(){}};
+  const location={value:"",get hash(){return this.value;},set hash(v){this.value=v.startsWith("#")?v:"#"+v;}};
+  const props={location,window:win,document:{querySelector:el},confirm:()=>true,
+    localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
+    FormData:class{get(key){return values[key]??"";}getAll(key){return values[key]??[];}}};
+  const previous=Object.getOwnPropertyDescriptors(globalThis);
+  for(const [k,v] of Object.entries(props)) Object.defineProperty(globalThis,k,{value:v,configurable:true});
+  try {
+    await use("app");
+    const event=async action=>{
+      const hash=location.hash;
+      if(action==="check") events.submit({preventDefault(){}});
+      else if(action==="input") events.input({target:{id:""}});
+      else {
+        assert.ok(main.innerHTML.includes('data-action="'+action+'"'),main.innerHTML.slice(0,250));
+        events.click({target:{closest:()=>({dataset:{action}})}});
+      }
+      await new Promise(r=>setImmediate(r));
+      if(hash!==location.hash) events.hashchange();
+      assert.doesNotMatch(main.innerHTML,/Speichern angehalten/);
+    };
+    const nav=hash=>{location.hash="#"+hash;events.hashchange();};
+    await event("begin");await event("read");
+    if(main.innerHTML.includes("rueckweg_0")) values.rueckweg_0="3";
+    else {values.weiter_0="19";values.weiter_1="23";}
+    await event("check");assert.match(main.innerHTML,/Richtig/);
+    await event("next");
+    for(let i=0;i<2;i++){
+      await event("flip");await event("rate3");
+      if (!i) {
+        const partial=l.upgradeState(JSON.parse(storage.get("lernraum:v1:probelauf")));
+        const ctx=g.getGuidedContext(partial,"tag",g.resumeDayId(partial));
+        assert.equal(ctx.step.cards.length,2);
+        assert.equal(partial.flashcardSprint.index,1);
+        nav("heute");await event("begin");
+      }
+    }
+    assert.equal(JSON.parse(storage.get("lernraum:v1:probelauf")).flashcards.probe.reps,1);
+    assert.match(main.innerHTML,/Einheit beendet/);
+    nav("stand");assert.match(main.innerHTML,/1 Versuch</);
+    nav("kurse");assert.doesNotMatch(main.innerHTML,/Markierungen/);
+    nav("aufgabe/weiter");values.weiter_0="12";values.weiter_1="23";
+    await event("check");assert.match(main.innerHTML,/Noch nicht richtig/);
+    const attempts=()=>JSON.parse(storage.get("lernraum:v1:probelauf")).skills.schritte.reps;
+    const before=attempts();
+    await event("check");assert.equal(attempts(),before);
+    await event("solve");assert.match(main.innerHTML,/15 − 11/);
+    nav("test");el("#duration").value="10";await event("start-muster");
+    assert.doesNotMatch(main.innerHTML,/Ein Abstand misst/);
+    values.test_0="6";await event("input");await event("check");
+    assert.match(main.innerHTML,/1 von 1/);
+  } finally {
+    for(const k in props) if(previous[k]) Object.defineProperty(globalThis,k,previous[k]);else delete globalThis[k];
+  }
+});

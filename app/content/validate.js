@@ -17,6 +17,8 @@ export function validate(data) {
   }
   item(data, ["title"], ["courses"]);
   check(Array.isArray(data.courses), "courses muss eine Liste sein");
+  const exerciseKeys=new Set(), reserved=[];
+  const keysFor=t=>["family:"+(t.family??t.id),"text:"+t.prompt.normalize("NFC").trim().toLowerCase().replace(/\s+/g," ")];
   for (const c of data.courses) {
     item(c, ["title"], ["lessons"]);
     check(/^[a-z]+$/.test(c.id) && list(c.lessons), c.id + " braucht eine Fach-ID aus Kleinbuchstaben und Lektionen");
@@ -32,6 +34,8 @@ export function validate(data) {
         item(t, ["title","prompt","solution"], ["fields","hints","exam","family"]);
         check(list(t.fields) && Array.isArray(t.hints ?? []) && (t.hints ?? []).every(text), t.id + " Felder/Hinweise");
         check((t.exam === undefined || typeof t.exam === "boolean") && (t.family === undefined || safe(t.family)), t.id + " exam/family");
+        if (t.exam) reserved.push(t);
+        else keysFor(t).forEach(k=>exerciseKeys.add(k));
         for (const f of t.fields) {
           check(text(f?.label) && ["number","text","choice","multi","essay"].includes(f.type), t.id + " Feldtyp oder Beschriftung");
           const {type, answer:a, options:o, tolerance, unit, feedback} = f;
@@ -54,9 +58,10 @@ export function validate(data) {
         warnings.push(l.id+" hat weniger als sechs Übungen oder zwei verschiedene frei zu lösende Fälle");
       if (!l.cards.length) warnings.push(l.id+" enthält keine Karten");
       if (!l.tasks.some(t=>t.exam)) warnings.push(l.id+" hat keine reservierte Prüfungsaufgabe");
-      const practice = new Set(train.flatMap(t=>[t.family ?? t.id,t.prompt.trim()]));
-      for (const t of l.tasks.filter(t=>t.exam)) check(!practice.has(t.family ?? t.id) && !practice.has(t.prompt.trim()), t.id+" überschneidet sich mit Übungen");
     }
+  }
+  for (const t of reserved) {
+    check(!keysFor(t).some(k=>exerciseKeys.has(k)), t.id+" überschneidet sich mit Übungen");
   }
   return warnings;
 }
